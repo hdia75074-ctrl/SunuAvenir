@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Administration | Sunu Avenir</title>
+<style>
+body{margin:0;background:#FAF6EA;color:#12241C;font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px}h1{font-family:Georgia,serif;color:#0E4B3A}
+button{font:600 15px system-ui;padding:11px 18px;border-radius:99px;border:2px solid #0E4B3A;background:#fff;color:#0E4B3A;cursor:pointer;margin:0 6px 8px 0}
+button.p,button[aria-pressed=true]{background:#0E4B3A;color:#fff}button:disabled{opacity:.6}
+label{display:block;font-weight:600;margin-top:12px}
+input,textarea{box-sizing:border-box;width:100%;padding:11px;border:1px solid #DCD6BF;border-radius:10px;font:inherit}
+input[type=checkbox]{width:auto}
+.row{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;border-bottom:1px solid #DCD6BF;padding:12px 0}
+dialog{border:0;border-radius:18px;width:min(560px,92vw);padding:24px}dialog::backdrop{background:#0a362999}
+#msg{font-weight:600;color:#8a2b0f}
+</style></head><body><main>
+<h1>Administration Sunu Avenir</h1><p id="msg" role="status"></p>
+<form id="login" hidden><label>E-mail<input name="email" type="email" required></label><label>Mot de passe<input name="password" type="password" required></label><p><button class="p">Se connecter</button></p></form>
+<section id="app" hidden><nav id="tabs"></nav><p><button class="p" id="add">Ajouter</button><button id="out">Se déconnecter</button> <a href="index.html" target="_blank">Voir le site</a></p><div id="list"></div></section>
+<dialog id="dlg"><form id="edit"><div id="fields"></div><p id="err" role="alert"></p><button class="p" id="save">Enregistrer</button><button type="button" id="cancel">Annuler</button></form></dialog>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+// [champ, libellé, type] ; pour ajouter un champ, ajoutez aussi la colonne dans Supabase
+const T = {
+  evenements: ["Événements", [["titre","Titre"],["date","Date"],["heure","Heure"],["format","Format (en ligne, en présentiel…)"],["intervenants","Intervenants"],["description","Description","area"],["lien","Lien d’inscription (https://…)","url"],["archive","Événement passé (archive)","checkbox"]]],
+  equipe: ["Équipe", [["nom","Nom"],["fonction","Fonction"],["bio","Biographie","area"],["photo","Photo","file"]]],
+  videos: ["Vidéos", [["titre","Titre"],["url","Lien YouTube","url"],["description","Description","area"]]],
+  ressources: ["Ressources", [["titre","Titre"],["cat","Catégorie"],["texte","Texte","area"],["lien","Lien officiel","url"],["source","Source"],["maj","Dernière mise à jour"]]]
+};
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const say = t => $("#msg").textContent = t;
+let tab = "evenements", current = null, db;
+
+async function load() {
+  const t = tab;
+  const { data, error } = await db.from(t).select("*").order("created_at", { ascending: false });
+  if (t !== tab) return;
+  if (error) return say("Chargement impossible : " + error.message);
+  $("#list").replaceChildren(...(data.length ? data.map(row => el("div", { className: "row" },
+    el("span", { textContent: row.titre || row.nom }),
+    el("span", {}, el("button", { textContent: "Modifier", onclick: () => open(row) }),
+      el("button", { textContent: "Supprimer", onclick: () => remove(row) })))) : [el("p", { textContent: "Rien pour le moment. Cliquez sur « Ajouter »." })]));
+}
+function show(name) {
+  tab = name;
+  [...$("#tabs").children].forEach(b => b.setAttribute("aria-pressed", b.value === name));
+  load();
+}
+function open(row) {
+  current = row; $("#err").textContent = "";
+  $("#fields").replaceChildren(...T[tab][1].map(([name, label, type = "text"]) => {
+    const i = el(type === "area" ? "textarea" : "input", { name });
+    if (type === "area") i.rows = 4; else i.type = type;
+    if (type === "checkbox") i.checked = !!row?.[name];
+    else if (type === "file") i.accept = "image/*";
+    else i.value = row?.[name] ?? "";
+    i.required = ["titre", "nom"].includes(name) || (tab === "videos" && name === "url");
+    return el("label", {}, label, " ", i);
+  }));
+  $("#dlg").showModal();
+}
+async function remove(row) {
+  if (!confirm("Supprimer « " + (row.titre || row.nom) + " » ?")) return;
+  const { error } = await db.from(tab).delete().eq("id", row.id);
+  say(error ? "Suppression impossible : " + error.message : "Supprimé."); load();
+}
+$("#edit").onsubmit = async e => {
+  e.preventDefault(); $("#save").disabled = true;
+  try {
+    const values = {};
+    for (const [name, , type] of T[tab][1]) {
+      const i = e.target.elements[name];
+      if (type === "checkbox") values[name] = i.checked;
+      else if (type === "file") {
+        const f = i.files[0];
+        if (!f) continue;
+        const path = crypto.randomUUID() + "." + f.name.split(".").pop();
+        const up = await db.storage.from("photos").upload(path, f);
+        if (up.error) throw up.error;
+        values[name] = db.storage.from("photos").getPublicUrl(path).data.publicUrl;
+      } else values[name] = i.value.trim();
+    }
+    const q = current ? db.from(tab).update(values).eq("id", current.id) : db.from(tab).insert(values);
+    const { error } = await q.select().single();
+    if (error) throw error;
+    $("#dlg").close(); say("Enregistré."); load();
+  } catch (err) { $("#err").textContent = "Enregistrement impossible : " + err.message; }
+  finally { $("#save").disabled = false; }
+};
+function view(session) { $("#login").hidden = !!session; $("#app").hidden = !session; if (session) show(tab); }
+
+if (!window.SUPABASE.url || !window.SUPABASE.key) say("Renseignez d’abord l’URL et la clé Supabase dans config.js.");
+else {
+  db = supabase.createClient(window.SUPABASE.url, window.SUPABASE.key);
+  $("#tabs").append(...Object.entries(T).map(([k, [label]]) => el("button", { value: k, textContent: label, onclick: () => show(k) })));
+  $("#add").onclick = () => open(null);
+  $("#cancel").onclick = () => $("#dlg").close();
+  $("#out").onclick = async () => { await db.auth.signOut(); view(null); };
+  $("#login").onsubmit = async e => {
+    e.preventDefault();
+    const { data, error } = await db.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));
+    say(error ? "Connexion refusée : vérifiez l’e-mail et le mot de passe." : "");
+    if (!error) view(data.session);
+  };
+  db.auth.getSession().then(({ data }) => view(data.session));
+}
+</script></body></html>

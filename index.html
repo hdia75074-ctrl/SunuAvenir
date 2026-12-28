@@ -150,10 +150,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);outline:none;b
   <p class="copy">© <span id="year"></span> Sunu Avenir. Initiative citoyenne à but non lucratif.</p>
 </div></footer>
 
+<script src="config.js"></script>
 <script>
 /* ============ CONTENUS MODIFIABLES ============
    Tout ce qui est marqué « exemple » est fictif : à remplacer par des informations vérifiées. */
 const D = {
+  videos: [],
   // email = adresse qui reçoit les messages du formulaire ; cc = adresses en copie
   contact: { email: "sunuavenir@gmail.com", cc: "hametdia27@gmail.com,alioualiba@gmail.com", tiktok: "Sunu Avenir", tiktokUrl: "https://www.tiktok.com/@sunuavenir_officiel", whatsapp: "", facebook: "", instagram: "" },
   icons: {
@@ -201,13 +203,21 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${D.icons[k]}</svg>`;
 const C = D.contact;
-const demo = '<p class="demo">Contenu d’exemple : remplacez-le dans la section CONTENUS MODIFIABLES du fichier par des informations vérifiées avant publication.</p>';
+let demo = '<p class="demo">Contenu d’exemple : remplacez-le dans la section CONTENUS MODIFIABLES du fichier par des informations vérifiées avant publication.</p>';
 const head = (t, s) => `<section class="page-head"><div class="wrap"><h1>${t}</h1><p>${s}</p></div></section>`;
 const share = t => { const u = encodeURIComponent(location.href); return `<div class="share"><a href="https://wa.me/?text=${encodeURIComponent(t)}%20${u}" target="_blank" rel="noopener">Partager sur WhatsApp</a><a href="https://www.facebook.com/sharer/sharer.php?u=${u}" target="_blank" rel="noopener">Facebook</a></div>`; };
 const tiktok = (cls) => C.tiktokUrl
   ? `<a href="${esc(C.tiktokUrl)}" target="_blank" rel="noopener">${cls ? svg("tiktok") : ""}TikTok : ${esc(C.tiktok)}</a>`
   : (cls ? `<span>${svg("tiktok")}TikTok : ${esc(C.tiktok)}</span>` : `TikTok : ${esc(C.tiktok)}`);
 const repLinks = p => `<ul class="rep-links"><li><a href="tel:${esc(p.tel.replace(/\s/g, ""))}">${svg("phone")}${esc(p.tel)}</a></li><li><a href="mailto:${esc(p.email)}">${svg("mail")}${esc(p.email)}</a></li></ul>`;
+
+const videos = () => {
+  const items = D.videos.map(v => {
+    const id = (String(v.url).match(/(?:youtu\.be\/|[?&]v=|shorts\/|embed\/|live\/)([\w-]{11})/) || [])[1];
+    return id ? `<article><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(v.titre)}" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0;border-radius:var(--r)"></iframe><h3>${esc(v.titre)}</h3><p>${esc(v.description || "")}</p></article>` : "";
+  }).join("");
+  return items ? `<section class="sec alt"><div class="wrap"><h2>Nos activités en vidéo</h2><div class="res">${items}</div></div></section>` : "";
+};
 
 const PAGES = [
   ["", "Accueil"], ["a-propos", "À propos"], ["activites", "Activités"], ["evenements", "Événements"],
@@ -284,10 +294,10 @@ const V = {
 </div></section>`,
 
   "activites": () => head("Nos activités", "Six façons de s’orienter et d’avancer ensemble.") +
-    `<section class="sec"><div class="wrap">${D.activites.map(([i, t, p]) => `<article class="act"><div class="ico">${svg(i)}</div><div><h3>${t}</h3><p>${p}</p></div></article>`).join("")}</div></section>`,
+    `<section class="sec"><div class="wrap">${D.activites.map(([i, t, p]) => `<article class="act"><div class="ico">${svg(i)}</div><div><h3>${t}</h3><p>${p}</p></div></article>`).join("")}</div></section>` + videos(),
 
   "evenements": () => {
-    const ev = e => `<article class="ev"><div class="date">${esc(e.date)}<br><small>${esc(e.heure)}</small></div><div><span class="pill">${esc(e.format)}</span><h3>${esc(e.titre)}</h3><p>${esc(e.description)}</p><p><small>${esc(e.intervenants)}</small></p>${share(e.titre)}</div><div>${e.archive ? "" : `<a class="btn btn-green" href="${esc(e.lien || "#/contact")}">S’inscrire</a>`}</div></article>`;
+    const ev = e => `<article class="ev"><div class="date">${esc(e.date)}<br><small>${esc(e.heure)}</small></div><div><span class="pill">${esc(e.format)}</span><h3>${esc(e.titre)}</h3><p>${esc(e.description)}</p><p><small>${esc(e.intervenants)}</small></p>${share(e.titre)}</div><div>${e.archive ? "" : `<a class="btn btn-green" href="${esc(/^https?:/i.test(e.lien) ? e.lien : "#/contact")}">S’inscrire</a>`}</div></article>`;
     const list = a => D.evenements.filter(e => e.archive === a).map(ev).join("") || "<p>Aucun événement pour le moment.</p>";
     return head("Événements", "Les prochaines rencontres et celles que vous avez manquées.") +
       `<section class="sec"><div class="wrap">${demo}<h2>À venir</h2>${list(false)}<h2 style="margin-top:56px">Archives</h2>${list(true)}</div></section>`;
@@ -300,7 +310,7 @@ const V = {
   },
 
   "equipe": () => head("Notre équipe", "Des bénévoles qui donnent de leur temps, avec leur accord.") +
-    `<section class="sec"><div class="wrap"><p class="lead">Sunu Avenir est portée par toute une équipe. Hamet Dia et Aliou Ba la représentent sur ce site : <a href="#/representants">voir nos représentants</a>.</p>${demo}<div class="team">${D.equipe.map(m => `<article><div class="avatar">${m.photo ? `<img src="${esc(m.photo)}" alt="${esc(m.nom)}" loading="lazy">` : esc(m.nom[0])}</div><h3>${esc(m.nom)}</h3><p><b>${esc(m.fonction)}</b></p><p>${esc(m.bio)}</p></article>`).join("")}</div></div></section>`,
+    `<section class="sec"><div class="wrap"><p class="lead">Sunu Avenir est portée par toute une équipe. Hamet Dia et Aliou Ba la représentent sur ce site : <a href="#/representants">voir nos représentants</a>.</p>${demo}<div class="team">${D.equipe.length ? "" : "<p>L’équipe sera bientôt présentée.</p>"}${D.equipe.map(m => `<article><div class="avatar">${m.photo ? `<img src="${esc(m.photo)}" alt="${esc(m.nom)}" loading="lazy">` : esc(m.nom[0])}</div><h3>${esc(m.nom)}</h3><p><b>${esc(m.fonction)}</b></p><p>${esc(m.bio)}</p></article>`).join("")}</div></div></section>`,
 
   "representants": () => head("Nos représentants", "Deux visages pour Sunu Avenir, une équipe entière derrière.") + `
 <section class="sec"><div class="wrap">
@@ -398,6 +408,18 @@ function route() {
 }
 addEventListener("hashchange", route);
 route();
+
+/* Contenus gérés depuis admin.html */
+const S = window.SUPABASE || {};
+if (S.url && S.key) Promise.all(["evenements", "equipe", "ressources", "videos"].map(async t => {
+  const r = await fetch(`${S.url}/rest/v1/${t}?select=*&order=created_at.desc`, { headers: { apikey: S.key } });
+  if (!r.ok) throw new Error(t);
+  return [t, await r.json()];
+})).then(all => {
+  Object.assign(D, Object.fromEntries(all));
+  demo = "";
+  if (/^#\/(activites|evenements|ressources|equipe)$/.test(location.hash)) route();
+}).catch(err => console.error("Contenus non chargés", err));
 </script>
 </body>
 </html>
